@@ -22,8 +22,12 @@ page result, not a claim that the whole PDF failed. The browser owns sequential
 all-pages recognition, per-page statuses and edited state, cancellation and its
 bounded preview cache. The server does not retain files, page sessions or jobs.
 
-All three routes share the same upload context and privacy middleware. They
-accept only multipart `file` and `page` fields, bound the declared request and
+All upload routes — `POST /api/inspect`, `POST /api/preview`, `POST /api/analyze`,
+and the AP worksheet route `POST /api/theory/analyze-worksheet` — share the same
+upload context and privacy middleware. The score routes accept only multipart
+`file` and `page` fields; `POST /api/theory/analyze-worksheet` additionally
+accepts `mode` (`four_part` or `melody`; see [AP Music Theory Studio](theory-studio.md)).
+They bound the declared request and
 the actual streamed body, enforce the 25 MiB file limit before decoding, and keep
 accepted upload buffers in memory. The parser's request-local spool threshold
 exceeds the bounded request size; buffers close on both success and error. The

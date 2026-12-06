@@ -69,3 +69,11 @@ glyph templates and synthetic notation. It is not installed into Windows.
 
 Private evaluation scores and their rendered pages belong in ignored `tmp/`
 only. They must not be committed or included in the public demo/report.
+
+## Grand-staff AP worksheet OMR
+
+For AP Music Theory worksheets with paired treble/bass grand staves and optional
+colored handwritten pen strokes, `staff2audio/grand_staff_omr.py` builds on the
+same OpenCV + Bravura primitives to return editable on-image coordinates for
+Four-Part (`four_part`) and Melody Harmonization (`melody`) modes. See
+[AP Music Theory Studio & Worksheet OMR](theory-studio.md).
