@@ -6,6 +6,7 @@ import {
   buildSatbEvents,
   buildMelodyHarmonizationEvents,
   buildComparisonEvents,
+  buildDictationPlaybackEvents,
   TheoryAudioController,
 } from '../static/theory-audio.js';
 
@@ -351,5 +352,45 @@ test('TheoryAudioController manages A/B phase transitions, demos, auditioning, a
     assert.equal(externalStates.at(-1), 'playing');
   } finally {
     sharedPlayer.stop();
+  }
+});
+
+test('buildDictationPlaybackEvents and playDictationPrompt prepend tonic cadence and transition cadence -> dictation', async () => {
+  const cadence = [
+    { onset: 0, duration: 1, voices: { S: 72, A: 64, T: 60, B: 48 } },
+    { onset: 1, duration: 1, voices: { S: 74, A: 67, T: 59, B: 43 } },
+  ];
+  const prompt = [
+    { midi: 72, onset: 0, duration: 1, voice: 'S' },
+    { midi: 74, onset: 1, duration: 1, voice: 'S' },
+  ];
+
+  const built = buildDictationPlaybackEvents(prompt, { tonicCadence: cadence, includeCadence: true, gapBeats: 1.5 });
+  assert.equal(built.cadenceEndBeat, 2);
+  assert.equal(built.dictationStartBeat, 3.5);
+  assert.ok(built.events.some(e => e.phase === 'cadence' && e.onset === 0));
+  assert.ok(built.events.some(e => e.phase === 'dictation' && e.onset === 3.5 && e.midi === 72));
+
+  const withoutCadence = buildDictationPlaybackEvents(prompt, { tonicCadence: cadence, includeCadence: false });
+  assert.equal(withoutCadence.cadenceEndBeat, 0);
+  assert.equal(withoutCadence.dictationStartBeat, 0);
+  assert.equal(withoutCadence.events.every(e => e.phase === 'dictation'), true);
+
+  const player = makePlayer();
+  const phases = [];
+  const ctrl = new TheoryAudioController({
+    player,
+    tempo: 60,
+    onPhaseChange: phase => phases.push(phase),
+  });
+  try {
+    await ctrl.playDictationPrompt(prompt, { tonicCadence: cadence, includeCadence: true, gapBeats: 1, tempo: 60 });
+    assert.equal(ctrl.phase, 'cadence');
+    player.context.currentTime = 13.15; // beat ~ 3.1 > dictationStartBeat (3.0)
+    player._tick();
+    assert.equal(ctrl.phase, 'dictation');
+    assert.ok(phases.includes('cadence') && phases.includes('dictation'));
+  } finally {
+    player.stop();
   }
 });

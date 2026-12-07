@@ -208,10 +208,151 @@ print(json.dumps({'dir': d, 'fp': p1, 'mel': p2}))
     await page.waitForSelector('#melGrandStaffWrap:not([hidden])');
   });
 
+  await t.test('Dictation (FRQ 1-4): melodic & harmonic entry, grading, answer overlay, and exercise generation', async () => {
+    await page.locator('#tabDictation').click();
+    await page.waitForFunction(() => document.querySelectorAll('#dictExerciseSelect option').length >= 6);
+
+    // 1. Melodic Dictation: starting note is given, append two notes on the single staff, grade & reveal overlay
+    assert.equal(await page.locator('#dictMelSvg .gs-note').count(), 1);
+    const appendBox = await page.locator('#dictMelSvg .gs-append-area').boundingBox();
+    assert.ok(appendBox && appendBox.width > 10);
+    await page.mouse.click(appendBox.x + 24, appendBox.y + appendBox.height * 0.45);
+    await page.waitForFunction(() => document.querySelectorAll('#dictMelSvg .gs-note').length === 2);
+
+    // Change duration to Half note and append another note
+    await page.locator('#dictDurPalette button[data-dur="2"]').click();
+    const appendBox2 = await page.locator('#dictMelSvg .gs-append-area').boundingBox();
+    await page.mouse.click(appendBox2.x + 24, appendBox2.y + appendBox2.height * 0.55);
+    await page.waitForFunction(() => document.querySelectorAll('#dictMelSvg .gs-note').length === 3);
+
+    // Grade melodic dictation and verify score + measure cards + ghost answer overlay
+    await page.locator('#dictGradeButton').click();
+    await page.waitForSelector('#dictResults .grade-score-num');
+    assert.ok(await page.locator('#dictResults .dict-measure-card').count() >= 4);
+    assert.ok(await page.locator('#dictMelSvg .gs-note-ghost').count() >= 8);
+    assert.equal(await page.locator('#dictCompareButton').isDisabled(), false);
+
+    // Generate a new melodic exercise
+    const prevMelVal = await page.locator('#dictExerciseSelect').inputValue();
+    await page.locator('#dictGenerateButton').click();
+    await page.waitForFunction((prev) => document.getElementById('dictExerciseSelect').value !== prev, prevMelVal);
+
+    // 2. Harmonic Dictation: switch mode, enter soprano/bass/Roman numeral, grade & check table
+    await page.locator('#dictKindHarmonic').click();
+    await page.waitForFunction(() => !document.getElementById('dictHarmEditor').hidden);
+    assert.ok(await page.locator('#dictHarmSlotGrid .dict-harm-slot').count() >= 5);
+
+    // Place Soprano and Bass on Chord 2 (index 1) and choose Roman numeral via chip
+    const trebleCol1 = await page.locator('#dictHarmSvg .gs-hit-area[data-chord-index="1"][data-staff="treble"]').boundingBox();
+    const bassCol1 = await page.locator('#dictHarmSvg .gs-hit-area[data-chord-index="1"][data-staff="bass"]').boundingBox();
+    await page.mouse.click(trebleCol1.x + trebleCol1.width / 2, trebleCol1.y + trebleCol1.height * 0.5);
+    await page.mouse.click(bassCol1.x + bassCol1.width / 2, bassCol1.y + bassCol1.height * 0.5);
+    await page.locator('#dictHarmNumeralChips button[data-rn="vi"]').click();
+
+    await page.locator('#dictGradeButton').click();
+    await page.waitForSelector('#dictResults .dict-chord-table');
+    assert.ok(await page.locator('#dictResults .dict-chord-table tbody tr').count() >= 5);
+    assert.ok(await page.locator('#dictHarmSvg .gs-note-ghost').count() >= 4);
+
+    // Generate a new harmonic progression
+    const prevHarmVal = await page.locator('#dictExerciseSelect').inputValue();
+    await page.locator('#dictGenerateButton').click();
+    await page.waitForFunction((prev) => document.getElementById('dictExerciseSelect').value !== prev, prevHarmVal);
+  });
+
+  await t.test('Dictation Microphone Listen & Auto-Check: captures live audio into staff and auto-grades melodic & harmonic', async () => {
+    const micPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const micErrors = [];
+    micPage.on('pageerror', err => micErrors.push(err.message));
+
+    // Inject a synthetic Web Audio MediaStream source controllable from the test so getUserMedia feeds real PCM into AnalyserNode.
+    await micPage.addInitScript(() => {
+      let synthCtx = null;
+      let dest = null;
+      let oscs = [];
+      const stopOscs = () => {
+        for (const o of oscs) {
+          try { o.stop(); o.disconnect(); } catch {}
+        }
+        oscs = [];
+      };
+      const ensureDest = async () => {
+        if (!synthCtx) synthCtx = new AudioContext();
+        if (synthCtx.state === 'suspended') await synthCtx.resume();
+        if (!dest || dest.stream.getTracks().every(t => t.readyState === 'ended')) {
+          dest = synthCtx.createMediaStreamDestination();
+        }
+        return dest;
+      };
+      window.__setMockMicFreqs = async (freqs = []) => {
+        const activeDest = await ensureDest();
+        stopOscs();
+        const gain = synthCtx.createGain();
+        gain.gain.value = freqs.length ? 0.35 / freqs.length : 0;
+        gain.connect(activeDest);
+        for (const f of freqs) {
+          const osc = synthCtx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.value = f;
+          osc.connect(gain);
+          osc.start();
+          oscs.push(osc);
+        }
+      };
+      if (!navigator.mediaDevices) {
+        Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
+      }
+      navigator.mediaDevices.getUserMedia = async () => {
+        const activeDest = await ensureDest();
+        return activeDest.stream;
+      };
+    });
+
+    try {
+      await micPage.goto(url);
+      await micPage.locator('#tabDictation').click();
+      await micPage.waitForFunction(() => document.querySelectorAll('#dictExerciseSelect option').length >= 6);
+
+      // 1. Melodic mic capture: sing/play D5 (587.33 Hz) then E5 (659.25 Hz), stop mic -> auto-checks answers!
+      await micPage.locator('#dictMicButton').click();
+      await micPage.waitForFunction(() => document.getElementById('dictMicButton').classList.contains('is-listening'));
+      await micPage.evaluate(() => window.__setMockMicFreqs([587.33])); // D5
+      await micPage.waitForTimeout(320);
+      await micPage.evaluate(() => window.__setMockMicFreqs([659.25])); // E5 (commits D5)
+      await micPage.waitForFunction(() => document.querySelectorAll('#dictMelSvg .gs-note:not(.gs-note-ghost)').length >= 2, null, { timeout: 4000 });
+      await micPage.waitForTimeout(320);
+      await micPage.locator('#dictMicButton').click(); // Stop Mic flushes E5 and triggers Auto-check!
+      await micPage.evaluate(() => window.__setMockMicFreqs([]));
+
+      await micPage.waitForSelector('#dictResults .grade-score-num');
+      assert.ok(await micPage.locator('#dictMelSvg .gs-note:not(.gs-note-ghost)').count() >= 3, 'Captured melodic notes appear on staff');
+
+      // 2. Harmonic mic capture: switch to Harmonic, play A minor triad (vi in C major: A2=110, C4=261.63, A4=440, E5=659.25)
+      await micPage.locator('#dictKindHarmonic').click();
+      await micPage.waitForFunction(() => !document.getElementById('dictHarmEditor').hidden);
+      await micPage.locator('#dictMicButton').click();
+      await micPage.waitForFunction(() => document.getElementById('dictMicButton').classList.contains('is-listening'));
+      await micPage.evaluate(() => window.__setMockMicFreqs([110, 261.63, 440, 659.25]));
+      await micPage.waitForFunction(() => {
+        const input = document.querySelector('#dictHarmSlotGrid input[data-harm-rn="1"]');
+        return input && input.value.trim().length > 0;
+      }, null, { timeout: 6000 });
+      await micPage.evaluate(() => window.__setMockMicFreqs([]));
+      await micPage.locator('#dictMicButton').click(); // Stop Mic triggers Auto-check!
+
+      await micPage.waitForSelector('#dictResults .dict-chord-table');
+      const rn1 = await micPage.locator('#dictHarmSlotGrid input[data-harm-rn="1"]').inputValue();
+      assert.equal(rn1, 'vi');
+      assert.deepEqual(micErrors, []);
+    } finally {
+      await micPage.close();
+    }
+  });
+
   await t.test('Responsive layouts have no page-level horizontal overflow on desktop and mobile', async () => {
     for (const width of [1440, 375]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const tabId of ['#tabFourPart', '#tabMelody']) {
+      for (const tabId of ['#tabFourPart', '#tabMelody', '#tabDictation']) {
         await page.locator(tabId).click();
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         assert.ok(overflow <= 2, `Expected no horizontal overflow at ${width}px on ${tabId}, got ${overflow}px`);
