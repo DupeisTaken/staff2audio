@@ -10,20 +10,23 @@ This is a focused local practice and study tool, not a general polyphonic score 
 portable executables built by GitHub Actions for **Windows x64, Linux x64, macOS
 Intel and macOS Apple Silicon** after a `v*` tag passes all four packaged checks.
 PR/manual builds also provide downloadable Actions artifacts. Extract the archive
-and run `staff2audio.exe` on Windows, or `./staff2audio` from a terminal on macOS/Linux. staff2audio
-opens your browser once ready and automatically chooses a free local port.
+and run `staff2audio.exe` on Windows, or `./staff2audio` on macOS/Linux. staff2audio
+opens directly in its own desktop GUI window (no external browser is spawned) and
+automatically chooses a free local port.
 
 **No Python, Node, package installation, API keys, external PDF tools or runtime
-downloads are needed.** Keep the console open during use; press `Ctrl+C` to stop.
-A current browser is required. Initial builds are unsigned; macOS/Windows may
-require approval under your device policy. macOS requires 15+, Linux requires
-glibc 2.35+, and the current Windows release targets x64 Windows 10/11. See the
+downloads are needed.** Closing the desktop window stops the local service cleanly.
+Windows 10/11 uses built-in Edge WebView2, macOS uses built-in WKWebView, and
+Linux uses system WebKitGTK (or pass `--browser` to open in your default browser).
+Initial builds are unsigned; macOS/Windows may require approval under your device
+policy. macOS requires 15+, Linux requires glibc 2.35+, and the current Windows
+release targets x64 Windows 10/11. See the
 [portable quickstart](docs/desktop-quickstart.txt) and
 [architecture, build and release guide](docs/desktop.md) for details.
 
 ## Run from source
 
-Use Python 3.11 or newer and a current Chrome, Edge, Firefox, or Safari browser. Run these commands from the project directory. On Windows PowerShell, the launcher creates an isolated environment if needed and opens the browser once the server is ready:
+Use Python 3.11 or newer. Run these commands from the project directory. On Windows PowerShell, the launcher creates an isolated environment if needed and opens the native desktop window once the local service is ready:
 
 ```powershell
 .\start.ps1
@@ -47,7 +50,7 @@ python3 -m venv .venv
 
 Open [staff2audio on your computer](http://127.0.0.1:8765). Stop the server with `Ctrl+C`. The server binds to `127.0.0.1`; keep that default. Initial package installation requires internet access. After installation, the included recognition font, piano recordings, frontend, exercises, and demo work offline. Opening `static/index.html` directly does not start the backend.
 
-The launcher chooses another port automatically if 8765 is occupied. Use `python run.py --port 0` to always choose a free port, `--port 8766` to require a specific port, or `--no-browser` to print the address without opening it. Browsers require a click before audio can start; click a piano key or Play if sound has not been enabled yet.
+The launcher opens the native GUI window by default and chooses another port automatically if 8765 is occupied. Use `python run.py --port 0` to always choose a free port, `--port 8766` to require a specific port, `--headless` (or `--no-browser`) to print the local URL without opening a window or browser, or `--browser` to open in your default browser instead. Closing the desktop window stops the server cleanly. Click a piano key or Play if audio has not been enabled yet.
 
 ## Use the workspace
 
@@ -111,7 +114,7 @@ Responses request no-store caching and include a restrictive Content Security Po
 
 | Component | Responsibility |
 | --- | --- |
-| `run.py` | Source/frozen launcher, reserved loopback socket, automatic port selection and browser readiness |
+| `run.py`, `staff2audio/gui.py` | Source/frozen launcher, reserved loopback socket, background Uvicorn server, native `pywebview` GUI window and Save File bridge |
 | `staff2audio.spec`, `tools/build_desktop.py`, `.github/workflows/desktop.yml` | Self-contained executables, bundled dependencies/assets/licenses, native CI smoke checks and tagged releases |
 | `app.py` | FastAPI local HTTP service, request/file/JSON bounds, raster/PDF decoding, serial recognition, in-memory preview responses, AP theory routes |
 | `staff2audio/omr.py` | Deterministic monophonic staff/symbol recognition and confidence/warnings |

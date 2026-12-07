@@ -1,30 +1,31 @@
 # Portable desktop architecture
 
-staff2audio keeps the recognition and browser layers and adds a native distribution
-layer. Each download contains one self-contained executable plus optional
-license/reference files. The executable runs without the source tree, a Python
-installation, Node, external PDF tools, cloud accounts or asset downloads. A
-current browser and the normal operating-system libraries remain prerequisites.
+staff2audio hosts its local recognition and web workspace inside a native
+desktop GUI window (`pywebview`), packaged as a single self-contained
+executable per OS plus optional license/reference files. The executable runs
+without the source tree, a Python installation, Node, external PDF tools,
+cloud accounts, asset downloads, or spawning an external browser instance.
 
 ```text
 Native executable (PyInstaller one-file)
-  run.py: reserve a loopback socket, start service, open the ready URL
+  run.py: reserve a loopback socket, start Uvicorn on a background thread
+  staff2audio/gui.py: native pywebview window + Save File / notice JS bridge
   app.py: FastAPI / PDF decoding / bounded uploads
   staff2audio: OpenCV recognition + bundled Bravura font
-  static: browser workspace / Web Audio / all 88 piano recordings
+  static: workspace UI / Web Audio / all 88 piano recordings
   Python + native wheels + dependency licenses
                    |
-          default system browser
+         embedded OS webview
+  (Edge WebView2 / WKWebView / WebKitGTK)
 ```
 
-This avoids a second browser engine, native webview installation, JavaScript
-build toolchain, replacement recognition engine and new IPC protocol. The cost
-is an executable containing Python and native wheels, temporary extraction at
-launch, and a console window that owns the local service. A browser-only WASM
-rewrite could remove the server but would require porting PDF/OMR processing and
-revalidating recognition; Electron adds its own browser runtime; a native
-webview introduces platform-specific runtime and lifecycle dependencies. Those
-are separate product decisions rather than prerequisites for portable releases.
+Using the operating system's native webview via `pywebview` avoids bundling a
+second Chromium runtime (~150+ MB), a JavaScript build toolchain, or rewriting
+the canvas/SVG/Web Audio workspace in native widgets. Windows builds set
+`console=False` so double-clicking `staff2audio.exe` opens only the desktop
+window. `--headless` (and its aliases `--no-gui` / `--no-browser`) runs the
+local service without a GUI window for CI smoke checks and Playwright tests;
+`--browser` restores the legacy system-browser launch mode if needed.
 
 ## Startup and lifetime
 
@@ -32,16 +33,20 @@ are separate product decisions rather than prerequisites for portable releases.
 falling back to a system-assigned port if occupied or reserved. Explicit
 `--port N` fails with recovery instructions when unavailable; `--port 0`
 selects a free port. Uvicorn receives that exact socket, preventing port-probe
-races. The launcher observes its own server's started flag, rather than
-accepting an HTTP response from an unrelated service, before opening a browser.
-Pure-Python asyncio/h11/lifespan drivers are explicit in the frozen module graph.
+races. In the default GUI mode, Uvicorn runs on a background thread until its
+`started` flag is set, and the main thread opens the `pywebview` window in
+`private_mode=True` with `OPEN_EXTERNAL_LINKS_IN_BROWSER=False`. Closing the
+window sets `server.should_exit = True` and shuts down the local service
+cleanly. MIDI and WAV exports route through the native Save File dialog bridge
+in `staff2audio/gui.py` (`static/download.js`) and fall back to `<a download>`
+in browser mode. Pure-Python asyncio/h11/lifespan drivers remain explicit in
+the frozen module graph.
 
 Assets resolve relative to module `__file__`, which PyInstaller maps into its
 extraction directory. No current-directory changes or project-relative paths
-are needed. On frozen Linux launches, the external browser receives the original
-system library search path rather than staff2audio's private bundled library path.
-The console remains open; Ctrl+C stops the server. Browser close is deliberately
-independent of server shutdown because multiple tabs can share the local service.
+are needed. When `--browser` is explicitly requested on frozen Linux launches,
+the external browser receives the original system library search path rather
+than staff2audio's private bundled library path.
 
 ## Build and release
 

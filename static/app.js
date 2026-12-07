@@ -15,6 +15,7 @@ import {
   spokenPitchName,
 } from "./note-names.js";
 import { initTheoryStudio } from "./theory-ui.js";
+import { saveBlob, openLocalNotice } from "./download.js";
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -825,12 +826,7 @@ function reinterpret(clef, key) {
   }
 }
 function download(blob, extension, staffIndex = state.selected) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `staff2audio-staff-${staffIndex + 1}.${extension}`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return saveBlob(blob, `staff2audio-staff-${staffIndex + 1}.${extension}`);
 }
 
 $("fileInput").addEventListener("change", (e) => {
@@ -1039,10 +1035,26 @@ for (const dialog of document.querySelectorAll("dialog"))
         dialog.close();
     }
   });
-$("midiButton").addEventListener("click", () => {
+for (const link of document.querySelectorAll('#helpDialog a[href^="/static/"]'))
+  link.addEventListener("click", async (e) => {
+    if (!globalThis.pywebview?.api?.open_notice) return;
+    e.preventDefault();
+    try {
+      await openLocalNotice(
+        link.getAttribute("href"),
+        link.textContent.replace(/\s*↗\s*$/, "").trim(),
+      );
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+$("midiButton").addEventListener("click", async () => {
   try {
-    download(player.exportMidi(currentStaff().events, options()), "mid");
-    toast("MIDI downloaded with your current settings.");
+    const result = await download(
+      player.exportMidi(currentStaff().events, options()),
+      "mid",
+    );
+    if (result.saved) toast("MIDI downloaded with your current settings.");
   } catch (error) {
     toast(error.message);
   }
@@ -1055,13 +1067,13 @@ $("wavButton").addEventListener("click", async () => {
   $("wavButton").textContent = "Rendering…";
   try {
     stopPlayback();
-    download(
+    const result = await download(
       await player.exportWav(currentStaff().events, options()),
       "wav",
       staffIndex,
     );
     $("audioStatus").textContent = "88 sampled keys · ready to play";
-    toast("Piano audio downloaded.");
+    if (result.saved) toast("Piano audio downloaded.");
   } catch (error) {
     toast(error.message);
   } finally {

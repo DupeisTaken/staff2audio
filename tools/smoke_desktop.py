@@ -127,11 +127,14 @@ def smoke(command: list[str], *, fallback: bool = False) -> dict:
             if process.poll() is None:
                 # Signal only the process group created above, never unrelated apps.
                 if os.name == "nt":
-                    process.send_signal(signal.CTRL_BREAK_EVENT)
+                    try:
+                        process.send_signal(signal.CTRL_BREAK_EVENT)
+                    except OSError:
+                        process.terminate()
                 else:
                     os.killpg(process.pid, signal.SIGINT)
                 try:
-                    process.wait(timeout=20)
+                    process.wait(timeout=10 if os.name == "nt" else 20)
                 except subprocess.TimeoutExpired:
                     if os.name == "nt":
                         subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"),
