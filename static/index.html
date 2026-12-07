@@ -72,6 +72,19 @@
           <span class="mode-tab-num">03</span>
           <span class="mode-tab-label">Harmonize Melody (FRQ 7)</span>
         </button>
+        <button
+          id="tabDictation"
+          class="mode-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="dictationWorkspace"
+          data-tab="dictation"
+          tabindex="-1"
+        >
+          <span class="mode-tab-num">04</span>
+          <span class="mode-tab-label">Dictation (FRQ 1–4)</span>
+        </button>
       </nav>
       <div
         id="scoreWorkspace"
@@ -939,6 +952,314 @@
               </div>
             </section>
             <section id="melResults" class="card theory-results-card" aria-label="Harmonization grading report"></section>
+          </div>
+        </div>
+      </div>
+      <div
+        id="dictationWorkspace"
+        class="tab-panel"
+        role="tabpanel"
+        aria-labelledby="tabDictation"
+        hidden
+      >
+        <div class="workspace">
+          <aside class="sidebar">
+            <section class="card">
+              <div class="section-label"><span>01</span> DICTATION MODE</div>
+              <div id="dictKindSwitch" class="segmented-control" role="group" aria-label="Dictation type">
+                <button
+                  id="dictKindMelodic"
+                  type="button"
+                  class="seg-btn active"
+                  data-dict-kind="melodic"
+                  aria-pressed="true"
+                >
+                  Melodic (FRQ 1–2)
+                </button>
+                <button
+                  id="dictKindHarmonic"
+                  type="button"
+                  class="seg-btn"
+                  data-dict-kind="harmonic"
+                  aria-pressed="false"
+                >
+                  Harmonic (FRQ 3–4)
+                </button>
+              </div>
+              <label class="theory-field dict-exercise-field" for="dictExerciseSelect">
+                <span>Curated Exercise</span>
+                <select id="dictExerciseSelect"></select>
+              </label>
+              <div class="mel-meta-row">
+                <div><small>KEY</small><strong id="dictMetaKey">C Major</strong></div>
+                <div><small>METER / SCOPE</small><strong id="dictMetaScope">4/4 · Treble</strong></div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="section-label"><span>02</span> GENERATE NEW EXERCISE</div>
+              <div class="theory-params-grid">
+                <label class="theory-field" for="dictGenTonic">
+                  <span>Key</span>
+                  <select id="dictGenTonic">
+                    <option value="C">C</option>
+                    <option value="G">G</option>
+                    <option value="D">D</option>
+                    <option value="A">A</option>
+                    <option value="E">E</option>
+                    <option value="F">F</option>
+                    <option value="Bb">B♭</option>
+                    <option value="Eb">E♭</option>
+                    <option value="Ab">A♭</option>
+                  </select>
+                </label>
+                <label class="theory-field" for="dictGenMode">
+                  <span>Mode</span>
+                  <select id="dictGenMode">
+                    <option value="major">Major</option>
+                    <option value="minor">Minor</option>
+                  </select>
+                </label>
+                <label class="theory-field" for="dictGenDifficulty">
+                  <span>Level</span>
+                  <select id="dictGenDifficulty">
+                    <option value="beginner">Beginner</option>
+                    <option value="intermediate" selected>Intermediate</option>
+                    <option value="ap">AP Exam</option>
+                  </select>
+                </label>
+                <label id="dictGenMeterWrap" class="theory-field" for="dictGenMeter">
+                  <span>Meter</span>
+                  <select id="dictGenMeter">
+                    <option value="4/4">4/4</option>
+                    <option value="3/4">3/4</option>
+                    <option value="2/4">2/4</option>
+                    <option value="6/8">6/8</option>
+                  </select>
+                </label>
+                <label id="dictGenClefWrap" class="theory-field" for="dictGenClef">
+                  <span>Clef</span>
+                  <select id="dictGenClef">
+                    <option value="treble">Treble</option>
+                    <option value="bass">Bass</option>
+                  </select>
+                </label>
+                <label id="dictGenLengthWrap" class="theory-field" for="dictGenLength" hidden>
+                  <span>Chords</span>
+                  <select id="dictGenLength">
+                    <option value="4">4 Chords</option>
+                    <option value="5">5 Chords</option>
+                    <option value="6" selected>6 Chords</option>
+                    <option value="7">7 Chords</option>
+                    <option value="8">8 Chords</option>
+                  </select>
+                </label>
+              </div>
+              <button id="dictGenerateButton" class="secondary-button dict-generate-btn" type="button">
+                ✦ Generate New Dictation
+              </button>
+            </section>
+            <section class="card theory-prompt-card">
+              <div class="section-label"><span>03</span> LISTENING PROTOCOL</div>
+              <p id="dictInstructions" class="theory-instructions"></p>
+              <label class="theory-check" for="dictCadenceToggle">
+                <input id="dictCadenceToggle" type="checkbox" checked />
+                <span>Establish key with tonic cadence first</span>
+              </label>
+              <label class="theory-check" for="dictExamModeToggle">
+                <input id="dictExamModeToggle" type="checkbox" />
+                <span>AP Exam Mode (limit hearings)</span>
+              </label>
+              <label class="theory-check" for="dictAuditionToggle">
+                <input id="dictAuditionToggle" type="checkbox" checked />
+                <span>Audition notes while entering</span>
+              </label>
+              <div id="dictHarmFocusWrap" class="dict-focus-wrap" hidden>
+                <span class="chips-label">Practice Listening Focus</span>
+                <div id="dictHarmFocus" class="segmented-control compact-seg" role="group" aria-label="Harmonic listening focus">
+                  <button type="button" class="seg-btn active" data-focus="satb" aria-pressed="true">Full SATB</button>
+                  <button type="button" class="seg-btn" data-focus="outer" aria-pressed="false">S + B</button>
+                  <button type="button" class="seg-btn" data-focus="S" aria-pressed="false">Soprano</button>
+                  <button type="button" class="seg-btn" data-focus="B" aria-pressed="false">Bass</button>
+                </div>
+              </div>
+            </section>
+          </aside>
+          <div class="main-column">
+            <section class="card theory-player-card dict-prompt-card" aria-label="Dictation listening controls">
+              <div class="player-top theory-player-top">
+                <div class="theory-player-heading">
+                  <p class="eyebrow" id="dictEyebrow">MELODIC DICTATION · FRQ 1–2</p>
+                  <div class="theory-title-row">
+                    <h2 id="dictTitle">Melodic Dictation</h2>
+                    <span id="dictPhasePill" class="phase-pill">Ready</span>
+                  </div>
+                </div>
+                <div class="dict-hearings-badge">
+                  <span id="dictHearingsText">Hearings: 0 (Practice)</span>
+                </div>
+              </div>
+              <div class="theory-transport dict-transport">
+                <button id="dictStopButton" class="icon-button" type="button" aria-label="Stop dictation playback">■</button>
+                <button id="dictListenButton" class="play-button" type="button">
+                  <span id="dictListenIcon" aria-hidden="true">▶</span>
+                  <span id="dictListenLabel">Listen to Prompt</span>
+                </button>
+                <button id="dictTonicButton" class="secondary-button small" type="button">
+                  ♪ Hear Tonic
+                </button>
+                <button id="dictPlayDraftButton" class="secondary-button small" type="button">
+                  ▶ Play My Draft
+                </button>
+                <label class="theory-tempo-inline" for="dictTempo">
+                  <span>BPM</span>
+                  <input id="dictTempo" type="number" min="48" max="144" step="1" value="78" />
+                </label>
+                <button id="dictCompareButton" class="secondary-button small compare-action-btn" type="button" disabled>
+                  ⇄ A/B Compare: Prompt vs. Yours
+                </button>
+              </div>
+            </section>
+
+            <section class="card theory-staff-card" aria-label="Dictation notation editor">
+              <div class="score-top theory-card-top">
+                <div>
+                  <div class="theory-title-row">
+                    <h2 id="dictEditorHeading">Notate What You Hear</h2>
+                    <span id="dictProgressPill" class="theory-pill">0 / 16 beats</span>
+                  </div>
+                </div>
+                <div class="mel-top-actions">
+                  <label class="theory-check inline-check" for="dictShowAnswerToggle">
+                    <input id="dictShowAnswerToggle" type="checkbox" disabled />
+                    <span>Show answer overlay</span>
+                  </label>
+                  <button id="dictRevealButton" class="secondary-button small" type="button">
+                    Reveal Answer
+                  </button>
+                  <button id="dictGradeButton" class="primary-button" type="button">
+                    Check Dictation
+                  </button>
+                </div>
+              </div>
+              <div id="dictNotice" class="notice" role="status" aria-live="polite" hidden></div>
+
+              <!-- Live Microphone Input & Auto-Check Bar -->
+              <div id="dictMicBar" class="dict-mic-bar" role="region" aria-label="Microphone dictation input">
+                <button id="dictMicButton" class="secondary-button small dict-mic-btn" type="button" aria-pressed="false">
+                  <span class="dict-mic-dot" aria-hidden="true"></span>
+                  <span id="dictMicLabel">Listen with Mic</span>
+                </button>
+                <label class="theory-check inline-check" for="dictMicAutoCheckToggle">
+                  <input id="dictMicAutoCheckToggle" type="checkbox" checked />
+                  <span>Auto-check answers</span>
+                </label>
+                <div id="dictMicHarmModeWrap" class="dict-tool-group" hidden>
+                  <span class="chips-label">Mic Mode</span>
+                  <div id="dictMicHarmMode" class="segmented-control compact-seg" role="group" aria-label="Harmonic microphone mode">
+                    <button type="button" class="seg-btn active" data-mic-mode="harmonic-chord" aria-pressed="true">Chord (S+B+RN)</button>
+                    <button type="button" class="seg-btn" data-mic-mode="harmonic-voice" aria-pressed="false">Active Voice</button>
+                  </div>
+                </div>
+                <div class="dict-mic-meter-wrap" aria-live="polite">
+                  <div class="dict-mic-meter" aria-hidden="true">
+                    <div id="dictMicLevelFill" class="dict-mic-level-fill"></div>
+                  </div>
+                  <span id="dictMicLiveReadout" class="dict-mic-readout">Sing or play into your mic — notes appear live</span>
+                </div>
+              </div>
+
+              <!-- Melodic Dictation Toolbar & Single Staff -->
+              <div id="dictMelEditor">
+                <div class="dict-toolbar" role="toolbar" aria-label="Melodic notation tools">
+                  <div class="dict-tool-group">
+                    <span class="chips-label">Length</span>
+                    <div id="dictDurPalette" class="segmented-control compact-seg" role="group" aria-label="Note duration">
+                      <button type="button" class="seg-btn" data-dur="0.5" aria-pressed="false" title="Eighth note (0.5 beats)">♪ ⅛</button>
+                      <button type="button" class="seg-btn active" data-dur="1" aria-pressed="true" title="Quarter note (1 beat)">♩ ¼</button>
+                      <button type="button" class="seg-btn" data-dur="1.5" aria-pressed="false" title="Dotted quarter (1.5 beats)">♩.</button>
+                      <button type="button" class="seg-btn" data-dur="2" aria-pressed="false" title="Half note (2 beats)">𝅗𝅥 ½</button>
+                      <button type="button" class="seg-btn" data-dur="3" aria-pressed="false" title="Dotted half (3 beats)">𝅗𝅥.</button>
+                      <button type="button" class="seg-btn" data-dur="4" aria-pressed="false" title="Whole note (4 beats)">𝅝 1</button>
+                    </div>
+                  </div>
+                  <div class="dict-tool-group">
+                    <span class="chips-label">Accidental</span>
+                    <div id="dictMelAccButtons" class="compact-btn-row">
+                      <button type="button" class="secondary-button small" data-acc="-1" title="Flat">♭</button>
+                      <button type="button" class="secondary-button small" data-acc="0" title="Natural">♮</button>
+                      <button type="button" class="secondary-button small" data-acc="1" title="Sharp">♯</button>
+                    </div>
+                  </div>
+                  <div class="dict-tool-group">
+                    <span class="chips-label">Selected Note</span>
+                    <div class="compact-btn-row">
+                      <button id="dictMelUp" type="button" class="secondary-button small" title="Move pitch up one scale step">↑</button>
+                      <button id="dictMelDown" type="button" class="secondary-button small" title="Move pitch down one scale step">↓</button>
+                      <button id="dictMelDelete" type="button" class="secondary-button small" title="Delete selected note">Delete</button>
+                      <button id="dictMelReset" type="button" class="quiet small" title="Reset to given starting note">Reset</button>
+                    </div>
+                  </div>
+                </div>
+                <p class="dict-hint">
+                  Click open space on the staff to append a note at that pitch; click an existing note to select, nudge, change length, or alter accidentals.
+                </p>
+                <div class="grand-staff-wrap">
+                  <svg
+                    id="dictMelSvg"
+                    xmlns="http://www.w3.org/2000/svg"
+                    role="img"
+                    aria-label="Interactive Melodic Dictation Staff"
+                  ></svg>
+                </div>
+                <div id="dictMelStrip" class="dict-note-strip" aria-label="Entered melody notes"></div>
+              </div>
+
+              <!-- Harmonic Dictation Toolbar & Grand Staff -->
+              <div id="dictHarmEditor" hidden>
+                <div class="dict-toolbar" role="toolbar" aria-label="Harmonic notation tools">
+                  <div class="dict-tool-group">
+                    <span class="chips-label">Active Voice</span>
+                    <div id="dictHarmVoiceSwitch" class="segmented-control compact-seg" role="group" aria-label="Active harmonic voice">
+                      <button type="button" class="seg-btn active" data-voice="S" aria-pressed="true">Soprano (Treble)</button>
+                      <button type="button" class="seg-btn" data-voice="B" aria-pressed="false">Bass (Bass)</button>
+                    </div>
+                  </div>
+                  <div class="dict-tool-group">
+                    <span class="chips-label">Accidental</span>
+                    <div id="dictHarmAccButtons" class="compact-btn-row">
+                      <button type="button" class="secondary-button small" data-acc="-1" title="Flat">♭</button>
+                      <button type="button" class="secondary-button small" data-acc="0" title="Natural">♮</button>
+                      <button type="button" class="secondary-button small" data-acc="1" title="Sharp">♯</button>
+                    </div>
+                  </div>
+                  <div class="dict-tool-group">
+                    <span class="chips-label">Selected Pitch</span>
+                    <div class="compact-btn-row">
+                      <button id="dictHarmUp" type="button" class="secondary-button small" title="Move pitch up one step">↑</button>
+                      <button id="dictHarmDown" type="button" class="secondary-button small" title="Move pitch down one step">↓</button>
+                      <button id="dictHarmReset" type="button" class="quiet small" title="Reset dictation">Reset</button>
+                    </div>
+                  </div>
+                </div>
+                <p class="dict-hint">
+                  Click the treble staff to place Soprano notes, click the bass staff to place Bass notes, and enter Roman numerals for each chord below. Chord 1 is given.
+                </p>
+                <div class="grand-staff-wrap">
+                  <svg
+                    id="dictHarmSvg"
+                    xmlns="http://www.w3.org/2000/svg"
+                    role="img"
+                    aria-label="Interactive Harmonic Dictation Grand Staff"
+                  ></svg>
+                </div>
+                <div id="dictHarmNumeralChips" class="numeral-chips"></div>
+                <div class="slot-grid-wrap">
+                  <div id="dictHarmSlotGrid" class="slot-grid"></div>
+                </div>
+              </div>
+            </section>
+
+            <section id="dictResults" class="card theory-results-card" aria-label="Dictation grading report"></section>
           </div>
         </div>
       </div>

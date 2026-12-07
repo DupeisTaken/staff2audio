@@ -2450,6 +2450,348 @@ kbd {
   color: var(--ink);
 }
 
+/* Dictation (FRQ 1-4) Workspace */
+#dictationWorkspace .sidebar,
+#dictationWorkspace .main-column,
+#dictationWorkspace .card,
+#dictMelEditor,
+#dictHarmEditor {
+  min-width: 0;
+  max-width: 100%;
+}
+#dictationWorkspace .sidebar .card {
+  padding: 20px 18px;
+}
+#dictationWorkspace .sidebar .card + .card {
+  margin-top: 18px;
+}
+#dictationWorkspace .theory-staff-card,
+#dictationWorkspace .theory-player-card,
+#dictationWorkspace .theory-results-card {
+  overflow: hidden;
+}
+#dictationWorkspace .segmented-control {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.dict-harm-slot {
+  width: 132px;
+  position: relative;
+}
+.dict-harm-slot .slot-rn-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d9dfcf;
+  border-radius: 5px;
+  padding: 5px 7px;
+  font-size: 12px;
+  background: #fffef9;
+  color: var(--ink);
+}
+.dict-exercise-field {
+  margin-top: 12px;
+}
+.dict-generate-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+.dict-focus-wrap {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dict-hearings-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: #f4f6ed;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 11px;
+  white-space: nowrap;
+}
+.dict-transport {
+  flex-wrap: wrap;
+}
+.dict-mic-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px;
+  background: #f5f7ee;
+  border-bottom: 1px solid var(--line);
+}
+.dict-mic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.dict-mic-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #98a28d;
+  flex: 0 0 auto;
+}
+.dict-mic-btn.is-listening {
+  background: #b8422b;
+  border-color: #9e331e;
+  color: #fff;
+}
+.dict-mic-btn.is-listening .dict-mic-dot {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+  animation: pulse 1s ease-in-out infinite;
+}
+.dict-mic-meter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  min-width: 0;
+  flex: 1 1 200px;
+  justify-content: flex-end;
+}
+.dict-mic-meter {
+  width: 72px;
+  height: 7px;
+  border-radius: 999px;
+  background: #dde3d3;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.dict-mic-level-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #628d57, #c2643b);
+  transition: width 60ms linear;
+}
+.dict-mic-readout {
+  font-size: 11px;
+  color: #4f5949;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dict-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 22px;
+  background: #faf9f4;
+  border-bottom: 1px solid var(--line);
+}
+.dict-tool-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.compact-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.dict-hint {
+  margin: 0;
+  padding: 8px 22px 0;
+  font-size: 11px;
+  color: #626d5b;
+}
+.dict-note-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--line);
+  background: #fbfaf6;
+}
+.dict-note-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid #d9dfcf;
+  background: var(--white);
+  font-size: 11px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.dict-note-chip .dict-chip-num {
+  color: #909a84;
+  font-size: 10px;
+}
+.dict-note-chip small {
+  color: var(--muted);
+}
+.dict-note-chip.is-given {
+  background: #eef3e5;
+  border-color: #c7d4b4;
+}
+.dict-note-chip.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(178, 92, 62, 0.16);
+}
+.dict-harm-slot .dict-slot-pitches {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.dict-voice-pill {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f4f6ed;
+  border: 1px solid var(--line);
+}
+.dict-voice-pill.status-ok {
+  background: #e7f3e4;
+  border-color: #9bc091;
+  color: #2f5b28;
+}
+.dict-voice-pill.status-warn {
+  background: #fdf3dc;
+  border-color: #dfbc68;
+  color: #7c5812;
+}
+.dict-voice-pill.status-err {
+  background: #fbe8e3;
+  border-color: #df9b89;
+  color: #8c2d19;
+}
+.dict-given-tag {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #eef3e5;
+  color: #546945;
+}
+.slot-rn-input.status-ok {
+  border-color: #6b9e61;
+  background: #f5fbf3;
+}
+.slot-rn-input.status-warn {
+  border-color: #c79a2e;
+  background: #fffaf0;
+}
+.slot-rn-input.status-err {
+  border-color: #c4563d;
+  background: #fff4f1;
+}
+.dict-empty-results {
+  padding: 4px 0;
+}
+.dict-empty-results h3 {
+  font: 20px Georgia, serif;
+  margin: 4px 0 8px;
+}
+.dict-answer-line {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f7f8f0;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.dict-subscores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.dict-subscore {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fafaf5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dict-subscore span {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dict-subscore strong {
+  font-size: 18px;
+  color: var(--ink);
+}
+.dict-subscore small {
+  font-size: 11px;
+  color: #7c8772;
+}
+.dict-measure-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.dict-measure-card {
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+.dict-measure-card.status-perfect {
+  background: #eef7ec;
+  border-color: #a9caa1;
+}
+.dict-measure-card.status-partial {
+  background: #fdf6e4;
+  border-color: #dfc37d;
+}
+.dict-measure-card.status-missed {
+  background: #fbece8;
+  border-color: #e0a494;
+}
+.dict-chord-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.dict-chord-table td.cell-given {
+  color: var(--muted);
+}
+.dict-chord-table td.cell-ok {
+  color: #2f5b28;
+  font-weight: 600;
+}
+.dict-chord-table td.cell-warn {
+  color: #875e10;
+}
+.dict-chord-table td.cell-err {
+  color: #9e331e;
+}
+.gs-single-staff .gs-note-given .gs-notehead-filled {
+  fill: #4f6b47;
+}
+.gs-single-staff .gs-note-status-correct .gs-notehead-filled {
+  fill: #2f6c37;
+}
+.gs-single-staff .gs-note-status-wrong_pitch .gs-notehead-filled,
+.gs-single-staff .gs-note-status-wrong_both .gs-notehead-filled {
+  fill: #b8422b;
+}
+.gs-single-staff .gs-note-status-enharmonic .gs-notehead-filled,
+.gs-single-staff .gs-note-status-wrong_rhythm .gs-notehead-filled {
+  fill: #b47c18;
+}
+
 @media (max-width: 700px) {
   .mode-switcher {
     gap: 6px;
@@ -2463,8 +2805,20 @@ kbd {
     font-size: 12px;
   }
   .theory-toolbar,
-  .mel-edit-toolbar {
+  .mel-edit-toolbar,
+  .dict-toolbar,
+  .dict-mic-bar {
     padding: 12px 14px;
+  }
+  .dict-mic-meter-wrap {
+    margin-left: 0;
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .dict-hint,
+  .dict-note-strip {
+    padding-left: 14px;
+    padding-right: 14px;
   }
   .fp-top-actions,
   .mel-top-actions {

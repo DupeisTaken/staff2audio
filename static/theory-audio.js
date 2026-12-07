@@ -322,6 +322,41 @@ export function buildComparisonEvents(beforeEvents = [], afterEvents = [], { gap
   return { events, beforeEndBeat, afterStartBeat, totalDuration };
 }
 
+/**
+ * Build dictation playback events with an optional tonic-establishing cadence followed by a silent pause
+ * and the dictation prompt itself.
+ */
+export function buildDictationPlaybackEvents(sourceEvents = [], {
+  tonicCadence = null,
+  includeCadence = true,
+  gapBeats = 1.5,
+  arpeggiateBeats = 0,
+} = {}) {
+  const gap = Number.isFinite(Number(gapBeats)) && Number(gapBeats) >= 0 ? Number(gapBeats) : 1.5;
+  const cadenceRaw = includeCadence && Array.isArray(tonicCadence) && tonicCadence.length
+    ? normalizeExcerptEvents(tonicCadence, { arpeggiateBeats: 0 })
+    : [];
+  const cadence = cadenceRaw.map((event, index) => ({
+    ...event,
+    id: event.id ?? `cadence-${index}`,
+    phase: 'cadence',
+  }));
+  const cadenceEndBeat = cadence.length ? scoreDuration(cadence) : 0;
+  const dictationStartBeat = cadence.length ? cadenceEndBeat + gap : 0;
+
+  const promptRaw = normalizeExcerptEvents(sourceEvents, { arpeggiateBeats });
+  const prompt = promptRaw.map((event, index) => ({
+    ...event,
+    id: event.id ?? `dictation-${index}`,
+    onset: dictationStartBeat + Number(event.onset || 0),
+    phase: 'dictation',
+  }));
+
+  const events = [...cadence, ...prompt].sort((a, b) => a.onset - b.onset);
+  const totalDuration = prompt.length ? Math.max(dictationStartBeat, scoreDuration(events)) : dictationStartBeat;
+  return { events, cadenceEndBeat, dictationStartBeat, totalDuration };
+}
+
 function normalizeExcerptEvents(source, options = {}) {
   if (!Array.isArray(source) || !source.length) return [];
   const looksLikeChords = source.some(item => item && typeof item === 'object' && item.voices && typeof item.voices === 'object');
@@ -450,7 +485,9 @@ export class TheoryAudioController {
 
   _handleActiveEvents(events) {
     if (this._comparison && events.length) {
-      const eventPhase = events.find(e => e.phase === 'after' || e.phase === 'before')?.phase;
+      const firstPhase = this._comparison.firstPhase ?? 'before';
+      const secondPhase = this._comparison.secondPhase ?? 'after';
+      const eventPhase = events.find(e => e.phase === secondPhase || e.phase === firstPhase)?.phase;
       if (eventPhase) this._setPhase(eventPhase, { ...this._comparison });
     }
     this.onActiveEvents(events);
@@ -458,7 +495,9 @@ export class TheoryAudioController {
 
   _handleProgress(beat, duration) {
     if (this._comparison && this.state === 'playing') {
-      const nextPhase = beat >= this._comparison.afterStartBeat - EPSILON ? 'after' : 'before';
+      const firstPhase = this._comparison.firstPhase ?? 'before';
+      const secondPhase = this._comparison.secondPhase ?? 'after';
+      const nextPhase = beat >= this._comparison.afterStartBeat - EPSILON ? secondPhase : firstPhase;
       this._setPhase(nextPhase, { ...this._comparison, beat, duration });
     }
     this.onProgress(beat, duration);
@@ -588,9 +627,42 @@ export class TheoryAudioController {
         beforeEndBeat: comparison.beforeEndBeat,
         afterStartBeat: comparison.afterStartBeat,
         totalDuration: comparison.totalDuration,
+        firstPhase: 'before',
+        secondPhase: 'after',
       },
     });
     return comparison;
+  }
+
+  async playDictationPrompt(sourceEvents, {
+    tonicCadence = null,
+    includeCadence = true,
+    gapBeats = 1.5,
+    tempo = this.tempo,
+    arpeggiateBeats = this.arpeggiate ? this.arpeggiateBeats : 0,
+  } = {}) {
+    const built = buildDictationPlaybackEvents(sourceEvents, {
+      tonicCadence,
+      includeCadence,
+      gapBeats,
+      arpeggiateBeats,
+    });
+    const hasCadence = built.cadenceEndBeat > 0;
+    await this.playEvents(built.events, {
+      tempo,
+      mode: 'dictation',
+      phase: hasCadence ? 'cadence' : 'dictation',
+      comparison: hasCadence
+        ? {
+          beforeEndBeat: built.cadenceEndBeat,
+          afterStartBeat: built.dictationStartBeat,
+          totalDuration: built.totalDuration,
+          firstPhase: 'cadence',
+          secondPhase: 'dictation',
+        }
+        : null,
+    });
+    return built;
   }
 
   async auditionChord(midis, { arpeggiate = this.arpeggiate, arpeggiateSec, duration = 0.85, gain } = {}) {

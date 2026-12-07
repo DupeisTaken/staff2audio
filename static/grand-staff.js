@@ -411,6 +411,32 @@ export function computeGrandStaffLayout(model = {}, options = {}) {
           nct: raw?.nct ?? null,
         });
       }
+      const ghostChord = Array.isArray(model.ghostChords) ? model.ghostChords[chordIndex] : null;
+      if (ghostChord && typeof ghostChord === 'object') {
+        const ghostMap = ghostChord.voices && typeof ghostChord.voices === 'object' ? ghostChord.voices : ghostChord;
+        for (const voice of ['S', 'A', 'T', 'B']) {
+          const gRaw = ghostMap[voice];
+          const gPitch = resolvePitchFromInput(gRaw, keySignature);
+          if (!gPitch) continue;
+          const existing = resolvePitchFromInput(voiceMap[voice], keySignature);
+          if (existing && existing.midi === gPitch.midi && existing.letter === gPitch.letter) continue;
+          rawNoteEntries.push({
+            id: `ghost-ans-${chordIndex}-${voice}`,
+            chordIndex,
+            voice,
+            clef: VOICE_CLEF[voice],
+            staff: VOICE_CLEF[voice],
+            onset,
+            duration,
+            measure,
+            baseX: x,
+            pitch: gPitch,
+            ghost: true,
+            given: false,
+            nct: null,
+          });
+        }
+      }
       currentX += colStep;
     });
   } else {
@@ -1606,4 +1632,623 @@ export function highlightIssue(svgElement, issue = null) {
     const key = `${node.getAttribute('data-chord-index')}:${node.getAttribute('data-voice')}`;
     if ((noteId && targetIds.has(noteId)) || targetKeys.has(key)) node.classList?.add('gs-issue-target');
   }
+}
+
+/**
+ * Pure single-staff engraving layout computation for melodic dictation (treble or bass clef).
+ * Supports time-proportional note layout, barlines, key/time signatures, ghost answer overlay,
+ * and a trailing click-to-append zone.
+ */
+export function computeSingleStaffLayout(model = {}, options = {}) {
+  const clef = model.clef === 'bass' ? 'bass' : 'treble';
+  const rawKey = model.keySignature ?? model.key_signature ?? model.key?.fifths ?? 0;
+  const keySignature = validKey(rawKey) ? rawKey : 0;
+  const timeSignature = parseTimeSignature(model.timeSignature ?? model.time_signature ?? model.meter);
+  const beatsPerMeasure = Math.max(1, timeSignature.beats * (4 / timeSignature.beatType));
+
+  const lineSpacing = options.lineSpacing ?? 11;
+  const staffTopY = options.staffTopY ?? 62;
+  const staffBottomY = staffTopY + 4 * lineSpacing;
+  const staffLeftX = 24;
+  const height = staffBottomY + 58;
+
+  const clefX = staffLeftX + 18;
+  const keySigStartX = clefX + 26;
+  const keySigAccs = keySignatureAccidentals(keySignature, clef, staffTopY, lineSpacing, keySigStartX, 9.5);
+  const keySigEndX = keySigAccs.length ? keySigAccs[keySigAccs.length - 1].x + 12 : keySigStartX;
+  const timeSigX = keySigEndX + 12;
+  const musicStartX = timeSigX + 22;
+
+  const beatWidth = options.beatWidth ?? 56;
+  const minNoteGap = options.minNoteGap ?? 36;
+  const rx = lineSpacing * 0.62;
+  const ry = lineSpacing * 0.46;
+
+  const rawNotes = Array.isArray(model.notes) ? model.notes : [];
+  const rawGhosts = Array.isArray(model.ghostNotes) ? model.ghostNotes : [];
+  const selection = model.selection ?? null;
+
+  const normalizedNotes = [];
+  let cursor = 0;
+  rawNotes.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const duration = Number.isFinite(Number(item.duration)) && Number(item.duration) > 0 ? Number(item.duration) : 1;
+    const onset = Number.isFinite(Number(item.onset)) && Number(item.onset) >= 0 ? Number(item.onset) : cursor;
+    cursor = Math.max(cursor, onset + duration);
+    const pitch = resolvePitchFromInput(item.pitch ?? item.spell ?? item, keySignature);
+    if (!pitch) return;
+    normalizedNotes.push({
+      id: item.id ?? `melody-${idx}`,
+      noteIndex: idx,
+      onset: Number(onset.toFixed(4)),
+      duration: Number(duration.toFixed(4)),
+      pitch,
+      given: Boolean(item.given),
+      status: item.status ?? null,
+      ghost: false,
+    });
+  });
+
+  const normalizedGhosts = [];
+  let gCursor = 0;
+  rawGhosts.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const duration = Number.isFinite(Number(item.duration)) && Number(item.duration) > 0 ? Number(item.duration) : 1;
+    const onset = Number.isFinite(Number(item.onset)) && Number(item.onset) >= 0 ? Number(item.onset) : gCursor;
+    gCursor = Math.max(gCursor, onset + duration);
+    const pitch = resolvePitchFromInput(item.pitch ?? item.spell ?? item, keySignature);
+    if (!pitch) return;
+    normalizedGhosts.push({
+      id: item.id ?? `ghost-mel-${idx}`,
+      noteIndex: idx,
+      onset: Number(onset.toFixed(4)),
+      duration: Number(duration.toFixed(4)),
+      pitch,
+      given: false,
+      status: null,
+      ghost: true,
+    });
+  });
+
+  const targetTotalBeats = Math.max(
+    Number(model.totalBeats) || 0,
+    cursor,
+    gCursor,
+    beatsPerMeasure * 2,
+  );
+  const totalMeasures = Math.max(1, Math.ceil((targetTotalBeats - 1e-6) / beatsPerMeasure));
+
+  // Build monotonic beat -> X positions spanning all note onsets, ghost onsets, and measure downbeats.
+  const beatKeys = new Set();
+  for (let m = 0; m < totalMeasures; m++) {
+    beatKeys.add(Number((m * beatsPerMeasure).toFixed(4)));
+  }
+  normalizedNotes.forEach(n => beatKeys.add(n.onset));
+  normalizedGhosts.forEach(n => beatKeys.add(n.onset));
+  const nextAppendBeat = Number(cursor.toFixed(4));
+  if (nextAppendBeat < targetTotalBeats - 1e-6) {
+    beatKeys.add(nextAppendBeat);
+  }
+
+  const sortedBeats = [...beatKeys].sort((a, b) => a - b);
+  const beatToX = new Map();
+  let curX = musicStartX + 26;
+  let prevBeat = sortedBeats[0] ?? 0;
+  let prevMeasure = Math.floor((prevBeat + 1e-6) / beatsPerMeasure) + 1;
+
+  sortedBeats.forEach((beat, idx) => {
+    const measure = Math.floor((beat + 1e-6) / beatsPerMeasure) + 1;
+    if (idx > 0) {
+      const deltaBeat = beat - prevBeat;
+      const barPad = measure > prevMeasure ? 22 : 0;
+      const step = Math.max(deltaBeat > 0 ? minNoteGap : 0, deltaBeat * beatWidth);
+      curX += step + barPad;
+    }
+    beatToX.set(beat, curX);
+    prevBeat = beat;
+    prevMeasure = measure;
+  });
+
+  const xForBeat = onset => {
+    const key = Number(onset.toFixed(4));
+    if (beatToX.has(key)) return beatToX.get(key);
+    return musicStartX + 26 + onset * beatWidth;
+  };
+
+  // Measure barlines and numbers.
+  const barlines = [];
+  const measureNumbers = [];
+  for (let m = 1; m <= totalMeasures; m++) {
+    const downbeat = Number(((m - 1) * beatsPerMeasure).toFixed(4));
+    const downX = xForBeat(downbeat);
+    if (m === 1) {
+      measureNumbers.push({ measure: 1, x: musicStartX + 4, y: staffTopY - 16 });
+      continue;
+    }
+    // Place barline between the last beat in previous measure and this downbeat.
+    const prevBeats = sortedBeats.filter(b => b < downbeat - 1e-6);
+    const lastPrevX = prevBeats.length ? beatToX.get(prevBeats[prevBeats.length - 1]) : downX - 36;
+    const barX = Math.max(lastPrevX + 18, downX - 18);
+    barlines.push({ x: barX, beat: downbeat, measure: m, type: 'single' });
+    measureNumbers.push({ measure: m, x: barX + 6, y: staffTopY - 16 });
+  }
+
+  const lastBeat = sortedBeats.length ? sortedBeats[sortedBeats.length - 1] : 0;
+  const lastX = xForBeat(lastBeat);
+  const trailingSpace = Math.max(76, (totalMeasures * beatsPerMeasure - lastBeat) * beatWidth);
+  const staffRightX = Math.max(musicStartX + 340, lastX + trailingSpace);
+  barlines.push({ x: staffRightX, beat: null, measure: null, type: 'final' });
+  const width = Math.ceil(staffRightX + 24);
+
+  // Lay out notes (and optional ghost answer notes) with measure-scoped accidentals and stems.
+  const defaultAlts = keyAlterations(keySignature);
+  const measureAlts = new Map();
+  const staffMidY = staffTopY + 2 * lineSpacing;
+
+  const mapEntry = (entry) => {
+    const measure = Math.floor((entry.onset + 1e-6) / beatsPerMeasure) + 1;
+    const pos = staffYPosition(entry.pitch.letter, entry.pitch.octave, clef, staffTopY, lineSpacing);
+    const rhythm = rhythmStyle(entry.duration);
+    const stemDir = pos.staffStep >= 4 ? 'down' : 'up';
+    const x = xForBeat(entry.onset);
+    const isSelected = !entry.ghost && Boolean(selection && selection.noteIndex === entry.noteIndex);
+
+    let accidental = null;
+    const stateKey = `${measure}:${entry.pitch.letter}:${entry.pitch.octave}`;
+    const activeAlt = measureAlts.has(stateKey) ? measureAlts.get(stateKey) : defaultAlts[entry.pitch.letter];
+    if (entry.pitch.alteration !== activeAlt) {
+      accidental = {
+        symbol: accidentalSymbolForAlteration(entry.pitch.alteration),
+        alteration: entry.pitch.alteration,
+        x: x - rx - 8,
+        y: pos.y,
+      };
+      if (!entry.ghost) measureAlts.set(stateKey, entry.pitch.alteration);
+    }
+
+    let stem = null;
+    if (rhythm.hasStem) {
+      const baseLen = lineSpacing * 3.3;
+      if (stemDir === 'up') {
+        const sx = x + rx - 0.7;
+        stem = { x: sx, y1: pos.y - 1, y2: Math.min(pos.y - baseLen, staffMidY), dir: 'up' };
+      } else {
+        const sx = x - rx + 0.7;
+        stem = { x: sx, y1: pos.y + 1, y2: Math.max(pos.y + baseLen, staffMidY), dir: 'down' };
+      }
+    }
+
+    return {
+      id: entry.id,
+      noteIndex: entry.noteIndex,
+      chordIndex: entry.noteIndex,
+      voice: clef === 'bass' ? 'B' : 'S',
+      clef,
+      staff: clef,
+      letter: entry.pitch.letter,
+      octave: entry.pitch.octave,
+      alteration: entry.pitch.alteration,
+      diatonicStep: entry.pitch.diatonicStep,
+      staffStep: pos.staffStep,
+      midi: entry.pitch.midi,
+      spell: `${entry.pitch.letter}${ASCII_SIGNS[entry.pitch.alteration]}${entry.pitch.octave}`,
+      display: entry.pitch.display,
+      onset: entry.onset,
+      duration: entry.duration,
+      measure,
+      x,
+      y: pos.y,
+      rx,
+      ry,
+      filled: rhythm.filled,
+      hasStem: rhythm.hasStem,
+      flags: rhythm.flags,
+      dotted: rhythm.dotted,
+      stemDir,
+      stem,
+      ledgerLines: pos.ledgerLines,
+      accidental,
+      ghost: entry.ghost,
+      given: entry.given,
+      status: entry.status,
+      selected: isSelected,
+    };
+  };
+
+  const laidOutNotes = normalizedNotes.map(mapEntry);
+  const laidOutGhosts = normalizedGhosts.map(mapEntry);
+
+  // Interactive hit columns for existing notes + trailing append zone.
+  const columns = laidOutNotes.map((note, idx) => {
+    const prevX = idx > 0 ? laidOutNotes[idx - 1].x : musicStartX;
+    const nextX = idx + 1 < laidOutNotes.length
+      ? laidOutNotes[idx + 1].x
+      : Math.min(staffRightX - 18, note.x + Math.max(minNoteGap, note.duration * beatWidth));
+    return {
+      noteIndex: note.noteIndex,
+      chordIndex: note.noteIndex,
+      onset: note.onset,
+      duration: note.duration,
+      x: note.x,
+      hitLeft: idx === 0 ? musicStartX : (prevX + note.x) / 2,
+      hitRight: (note.x + nextX) / 2,
+      given: note.given,
+    };
+  });
+
+  const appendX = laidOutNotes.length
+    ? Math.min(staffRightX - 24, xForBeat(nextAppendBeat))
+    : musicStartX + 26;
+  const appendLeft = columns.length ? columns[columns.length - 1].hitRight : musicStartX;
+  const appendSlot = {
+    onset: nextAppendBeat,
+    x: Math.max(appendLeft + 14, appendX),
+    hitLeft: appendLeft,
+    hitRight: staffRightX - 4,
+  };
+
+  // Issue overlays for wrong/enharmonic notes.
+  const noteById = new Map(laidOutNotes.map(n => [n.id, n]));
+  const issueOverlays = [];
+  const rawIssues = Array.isArray(model.issues) ? model.issues : [];
+  rawIssues.forEach((rawIssue, idx) => {
+    const spec = normalizeIssueSpec(rawIssue, idx);
+    if (!spec) return;
+    const halos = [];
+    for (const id of spec.explicitNoteIds) {
+      const note = noteById.get(id);
+      if (note) {
+        halos.push({
+          x: note.x,
+          y: note.y,
+          noteId: note.id,
+          chordIndex: note.noteIndex,
+          voice: note.voice,
+          radius: Math.max(rx, ry) + 4.5,
+        });
+      }
+    }
+    if (halos.length) {
+      issueOverlays.push({
+        id: spec.id,
+        issueIndex: spec.issueIndex,
+        code: spec.code,
+        severity: spec.severity,
+        message: spec.message,
+        halos,
+      });
+    }
+  });
+
+  return {
+    mode: 'single-staff',
+    clef,
+    keySignature,
+    timeSignature,
+    beatsPerMeasure,
+    totalMeasures,
+    width,
+    height,
+    lineSpacing,
+    staffLeftX,
+    staffRightX,
+    musicStartX,
+    staff: {
+      topY: staffTopY,
+      bottomY: staffBottomY,
+      lines: Array.from({ length: 5 }, (_, i) => staffTopY + i * lineSpacing),
+    },
+    clefPos: {
+      x: clefX,
+      y: clef === 'bass' ? staffTopY + lineSpacing : staffTopY + 3 * lineSpacing,
+    },
+    keySig: keySigAccs,
+    timeSig: {
+      x: timeSigX,
+      y: staffTopY + 2 * lineSpacing,
+      beats: timeSignature.beats,
+      beatType: timeSignature.beatType,
+    },
+    barlines,
+    measureNumbers,
+    columns,
+    appendSlot,
+    notes: [...laidOutGhosts, ...laidOutNotes],
+    studentNotes: laidOutNotes,
+    ghostNotes: laidOutGhosts,
+    issueOverlays,
+    playhead: {
+      topY: staffTopY - 12,
+      bottomY: staffBottomY + 12,
+      defaultX: musicStartX + 16,
+    },
+  };
+}
+
+/**
+ * Render an interactive single-staff SVG (treble or bass clef) for Melodic Dictation.
+ */
+export function renderSingleStaff(svgElement, model = {}, handlers = {}) {
+  if (!svgElement) throw new TypeError('renderSingleStaff requires an SVG element.');
+  const doc = svgElement.ownerDocument || globalThis.document;
+  const options = handlers.options || model.options || {};
+  const layout = computeSingleStaffLayout(model, options);
+  const editable = handlers.editable ?? options.editable ?? model.editable ?? true;
+
+  svgElement.setAttribute('viewBox', `0 0 ${layout.width} ${layout.height}`);
+  svgElement.style?.setProperty?.('--gs-width', `${Math.max(540, Math.round(layout.width))}px`);
+  svgElement.setAttribute('role', 'img');
+  svgElement.setAttribute('aria-label', model.title || 'Interactive Melodic Dictation Staff');
+  svgElement.classList?.add('gs-svg', 'gs-single-staff');
+  svgElement.classList?.remove('gs-has-focused-issue');
+  svgElement.replaceChildren?.();
+  if (!svgElement.replaceChildren) {
+    while (svgElement.firstChild) svgElement.removeChild(svgElement.firstChild);
+  }
+
+  svgElement.appendChild(svgEl(doc, 'style', {}, embeddedStyles()));
+
+  // Layer 1: Background & active band.
+  const bgLayer = svgEl(doc, 'g', { class: 'gs-background' });
+  bgLayer.appendChild(svgEl(doc, 'rect', {
+    x: 0, y: 0, width: layout.width, height: layout.height, rx: 6, fill: 'var(--white, #fffefa)',
+  }));
+  bgLayer.appendChild(svgEl(doc, 'rect', {
+    class: 'gs-column-active-band',
+    x: 0, y: layout.staff.topY - 12, width: 30, height: layout.staff.bottomY - layout.staff.topY + 24, rx: 4,
+    visibility: 'hidden',
+  }));
+  svgElement.appendChild(bgLayer);
+
+  // Layer 2: Staff lines, clef, key signature, time signature, barlines, measure numbers.
+  const stavesLayer = svgEl(doc, 'g', { class: 'gs-staves' });
+  for (const y of layout.staff.lines) {
+    stavesLayer.appendChild(svgEl(doc, 'line', {
+      class: 'gs-staff-line',
+      x1: layout.staffLeftX, y1: y, x2: layout.staffRightX, y2: y,
+    }));
+  }
+  stavesLayer.appendChild(svgEl(doc, 'line', {
+    class: 'gs-barline',
+    x1: layout.staffLeftX, y1: layout.staff.topY, x2: layout.staffLeftX, y2: layout.staff.bottomY,
+  }));
+  stavesLayer.appendChild(
+    layout.clef === 'bass'
+      ? drawBassClef(doc, layout.clefPos.x, layout.clefPos.y, layout.lineSpacing)
+      : drawTrebleClef(doc, layout.clefPos.x, layout.clefPos.y, layout.lineSpacing),
+  );
+
+  const keySigGroup = svgEl(doc, 'g', { class: 'gs-keysig' });
+  for (const acc of layout.keySig) {
+    keySigGroup.appendChild(drawAccidental(doc, acc.alteration, acc.x, acc.y, layout.lineSpacing, 'gs-keysig-acc'));
+  }
+  stavesLayer.appendChild(keySigGroup);
+
+  stavesLayer.appendChild(svgEl(doc, 'text', {
+    class: 'gs-timesig', x: layout.timeSig.x, y: layout.timeSig.y - layout.lineSpacing,
+  }, String(layout.timeSig.beats)));
+  stavesLayer.appendChild(svgEl(doc, 'text', {
+    class: 'gs-timesig', x: layout.timeSig.x, y: layout.timeSig.y + layout.lineSpacing,
+  }, String(layout.timeSig.beatType)));
+
+  for (const bar of layout.barlines) {
+    if (bar.type === 'final') {
+      stavesLayer.appendChild(svgEl(doc, 'line', {
+        class: 'gs-barline',
+        x1: bar.x - 5.5, y1: layout.staff.topY, x2: bar.x - 5.5, y2: layout.staff.bottomY,
+      }));
+      stavesLayer.appendChild(svgEl(doc, 'line', {
+        class: 'gs-barline-final-thick',
+        x1: bar.x, y1: layout.staff.topY, x2: bar.x, y2: layout.staff.bottomY,
+      }));
+    } else {
+      stavesLayer.appendChild(svgEl(doc, 'line', {
+        class: 'gs-barline',
+        x1: bar.x, y1: layout.staff.topY, x2: bar.x, y2: layout.staff.bottomY,
+      }));
+    }
+  }
+  for (const mn of layout.measureNumbers) {
+    stavesLayer.appendChild(svgEl(doc, 'text', {
+      class: 'gs-measure-num', x: mn.x, y: mn.y,
+    }, String(mn.measure)));
+  }
+  svgElement.appendChild(stavesLayer);
+
+  // Layer 3: Issue halos.
+  const overlaysLayer = svgEl(doc, 'g', { class: 'gs-overlays' });
+  for (const ov of layout.issueOverlays) {
+    const group = svgEl(doc, 'g', {
+      class: `gs-issue-group gs-issue-${ov.severity}`,
+      'data-issue-id': ov.id,
+      'data-issue-index': ov.issueIndex,
+      'data-issue-code': ov.code,
+    });
+    for (const halo of ov.halos) {
+      group.appendChild(svgEl(doc, 'circle', {
+        class: 'gs-issue-halo',
+        cx: halo.x, cy: halo.y, r: halo.radius,
+        'data-note-id': halo.noteId || undefined,
+        'data-chord-index': halo.chordIndex,
+        'data-voice': halo.voice,
+      }));
+    }
+    overlaysLayer.appendChild(group);
+  }
+  svgElement.appendChild(overlaysLayer);
+
+  // Layer 4: Interactive click columns (existing notes + trailing append zone) and hover preview.
+  const hitLayer = svgEl(doc, 'g', { class: 'gs-hit-columns' });
+  const hoverGroup = svgEl(doc, 'g', { class: 'gs-hover-preview', visibility: 'hidden' });
+  const hoverLedgers = svgEl(doc, 'g', { class: 'gs-hover-ledgers' });
+  const hoverHead = svgEl(doc, 'ellipse', {
+    cx: 0, cy: 0, rx: layout.lineSpacing * 0.62, ry: layout.lineSpacing * 0.46,
+    fill: 'currentColor', transform: 'rotate(-16 0 0)',
+  });
+  hoverGroup.appendChild(hoverLedgers);
+  hoverGroup.appendChild(hoverHead);
+  hitLayer.appendChild(hoverGroup);
+
+  if (editable) {
+    const hitTop = layout.staff.topY - 34;
+    const hitBottom = layout.staff.bottomY + 34;
+    const bindZone = (zoneRect, previewX, payloadBase) => {
+      const resolvePitch = event => {
+        const pt = clientToSvgPoint(svgElement, event.clientX, event.clientY, layout);
+        const snapped = pitchFromStaffY(pt.y, layout.clef, layout.staff.topY, layout.lineSpacing, layout.keySignature);
+        const pos = staffYPosition(snapped.letter, snapped.octave, layout.clef, layout.staff.topY, layout.lineSpacing);
+        return { snapped, pos };
+      };
+      zoneRect.addEventListener?.('mousemove', event => {
+        const { pos } = resolvePitch(event);
+        hoverHead.setAttribute('cx', String(previewX));
+        hoverHead.setAttribute('cy', String(pos.y));
+        hoverHead.setAttribute('transform', `rotate(-16 ${previewX} ${pos.y})`);
+        hoverLedgers.replaceChildren?.();
+        for (const ly of pos.ledgerLines) {
+          hoverLedgers.appendChild(svgEl(doc, 'line', {
+            class: 'gs-ledger',
+            x1: previewX - layout.lineSpacing * 0.95, y1: ly,
+            x2: previewX + layout.lineSpacing * 0.95, y2: ly,
+          }));
+        }
+        hoverGroup.setAttribute('visibility', 'visible');
+      });
+      zoneRect.addEventListener?.('mouseleave', () => {
+        hoverGroup.setAttribute('visibility', 'hidden');
+      });
+      zoneRect.addEventListener?.('click', event => {
+        const { snapped } = resolvePitch(event);
+        handlers.onStaffClick?.({
+          ...payloadBase,
+          staff: layout.clef,
+          letter: snapped.letter,
+          octave: snapped.octave,
+          alteration: snapped.alteration,
+          spell: snapped.spell,
+          display: snapped.display,
+          midi: snapped.midi,
+          staffStep: snapped.staffStep,
+        });
+      });
+      hitLayer.appendChild(zoneRect);
+    };
+
+    for (const col of layout.columns) {
+      if (col.given) continue;
+      const rect = svgEl(doc, 'rect', {
+        class: 'gs-hit-area',
+        x: col.hitLeft,
+        y: hitTop,
+        width: Math.max(20, col.hitRight - col.hitLeft),
+        height: hitBottom - hitTop,
+        'data-note-index': col.noteIndex,
+        'data-zone': 'edit',
+      });
+      bindZone(rect, col.x, { noteIndex: col.noteIndex, isAppend: false });
+    }
+
+    if (layout.appendSlot.hitRight > layout.appendSlot.hitLeft + 8) {
+      const appendRect = svgEl(doc, 'rect', {
+        class: 'gs-hit-area gs-append-area',
+        x: layout.appendSlot.hitLeft,
+        y: hitTop,
+        width: Math.max(28, layout.appendSlot.hitRight - layout.appendSlot.hitLeft),
+        height: hitBottom - hitTop,
+        'data-zone': 'append',
+      });
+      bindZone(appendRect, layout.appendSlot.x, {
+        noteIndex: layout.studentNotes.length,
+        isAppend: true,
+        onset: layout.appendSlot.onset,
+      });
+    }
+  }
+  svgElement.appendChild(hitLayer);
+
+  // Layer 5: Notes (ghost answer notes underneath student notes).
+  const notesLayer = svgEl(doc, 'g', { class: 'gs-notes' });
+  for (const note of layout.notes) {
+    const classes = ['gs-note', `gs-note-${note.voice}`];
+    if (note.ghost) classes.push('gs-note-ghost');
+    if (note.given) classes.push('gs-note-given');
+    if (note.selected) classes.push('selected');
+    if (note.status) classes.push(`gs-note-status-${note.status}`);
+    const g = svgEl(doc, 'g', {
+      class: classes.join(' '),
+      'data-note-id': note.id,
+      'data-note-index': note.noteIndex,
+      'data-chord-index': note.chordIndex,
+      'data-voice': note.voice,
+      'data-midi': note.midi,
+      'data-onset': note.onset,
+      'data-duration': note.duration,
+      'data-ghost': note.ghost ? 'true' : 'false',
+      'aria-label': `${note.given ? 'Given ' : ''}${note.display}`,
+    });
+
+    for (const ly of note.ledgerLines) {
+      g.appendChild(svgEl(doc, 'line', {
+        class: 'gs-ledger',
+        x1: note.x - note.rx - 3.5, y1: ly,
+        x2: note.x + note.rx + 3.5, y2: ly,
+      }));
+    }
+    if (note.accidental) {
+      g.appendChild(drawAccidental(doc, note.accidental.alteration, note.accidental.x, note.accidental.y, layout.lineSpacing));
+    }
+    if (note.stem) {
+      g.appendChild(svgEl(doc, 'line', {
+        class: 'gs-stem',
+        x1: note.stem.x, y1: note.stem.y1, x2: note.stem.x, y2: note.stem.y2,
+      }));
+      if (note.flags > 0) {
+        g.appendChild(drawFlag(doc, note.stem.x, note.stem.y2, note.stem.dir, note.flags));
+      }
+    }
+    g.appendChild(svgEl(doc, 'ellipse', {
+      class: note.filled ? 'gs-notehead-filled' : 'gs-notehead-hollow',
+      cx: note.x,
+      cy: note.y,
+      rx: note.rx,
+      ry: note.ry,
+      transform: `rotate(-18 ${note.x.toFixed(1)} ${note.y.toFixed(1)})`,
+    }));
+    if (note.dotted) {
+      const dotY = note.staffStep % 2 === 0 ? note.y - layout.lineSpacing * 0.35 : note.y;
+      g.appendChild(svgEl(doc, 'circle', {
+        class: 'gs-dot', cx: note.x + note.rx + 4.5, cy: dotY, r: 2.0,
+      }));
+    }
+
+    if (!note.ghost) {
+      g.addEventListener?.('click', event => {
+        event.stopPropagation?.();
+        handlers.onSelectNote?.({
+          noteIndex: note.noteIndex,
+          midi: note.midi,
+          spell: note.spell,
+          display: note.display,
+          onset: note.onset,
+          duration: note.duration,
+          given: note.given,
+        });
+      });
+    }
+    notesLayer.appendChild(g);
+  }
+  svgElement.appendChild(notesLayer);
+
+  // Layer 6: Playhead cursor line.
+  svgElement.appendChild(svgEl(doc, 'line', {
+    class: 'gs-playhead',
+    x1: layout.playhead.defaultX,
+    y1: layout.playhead.topY,
+    x2: layout.playhead.defaultX,
+    y2: layout.playhead.bottomY,
+    visibility: 'hidden',
+  }));
+
+  svgElement.__grandStaffLayout = layout;
+  return layout;
 }

@@ -26,7 +26,15 @@ from starlette.concurrency import run_in_threadpool
 from staff2audio.grand_staff_omr import recognize_worksheet
 from staff2audio.omr import recognize
 from staff2audio.theory import (
-    get_exercise_catalog, grade_four_part, grade_melody_harmonization, suggest_harmonization,
+    generate_dictation_exercise,
+    get_dictation_catalog,
+    get_exercise_catalog,
+    grade_four_part,
+    grade_harmonic_dictation,
+    grade_melodic_dictation,
+    grade_melody_harmonization,
+    identify_dictation_chord,
+    suggest_harmonization,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -317,7 +325,10 @@ async def _theory_json(request: Request, operation):
         payload = json.loads(body, parse_constant=_invalid_json_constant, parse_float=_finite_json_number)
         if not isinstance(payload, dict):
             raise ValueError("Provide a JSON object.")
-        for field in ("melody", "harmonization", "chords", "progression", "phrases"):
+        for field in (
+            "melody", "harmonization", "chords", "progression", "phrases",
+            "target_melody", "student_melody", "target_chords", "student_chords",
+        ):
             rows = payload.get(field)
             if isinstance(rows, list) and len(rows) > MAX_THEORY_ROWS:
                 raise ValueError(f"{field.capitalize()} may contain at most {MAX_THEORY_ROWS} rows.")
@@ -346,6 +357,31 @@ async def theory_grade_melody(request: Request):
 @app.post("/api/theory/harmonize/suggest")
 async def theory_suggest_harmonization(request: Request):
     return await _theory_json(request, suggest_harmonization)
+
+
+@app.get("/api/theory/dictation/exercises")
+def theory_dictation_exercises():
+    return get_dictation_catalog()
+
+
+@app.post("/api/theory/dictation/generate")
+async def theory_dictation_generate(request: Request):
+    return await _theory_json(request, generate_dictation_exercise)
+
+
+@app.post("/api/theory/dictation/grade/melodic")
+async def theory_dictation_grade_melodic(request: Request):
+    return await _theory_json(request, grade_melodic_dictation)
+
+
+@app.post("/api/theory/dictation/grade/harmonic")
+async def theory_dictation_grade_harmonic(request: Request):
+    return await _theory_json(request, grade_harmonic_dictation)
+
+
+@app.post("/api/theory/dictation/identify-chord")
+async def theory_dictation_identify_chord(request: Request):
+    return await _theory_json(request, identify_dictation_chord)
 
 
 if __name__ == "__main__":

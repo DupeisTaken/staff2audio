@@ -18,6 +18,7 @@ import {
   SATB_VOICES,
 } from "./theory-audio.js";
 import { eventName, pitchName } from "./note-names.js";
+import { initDictationStudio } from "./dictation-ui.js";
 
 const LETTERS = "CDEFGAB";
 const NATURALS = [0, 2, 4, 5, 7, 9, 11];
@@ -487,6 +488,7 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
     { id: "score", tabEl: $("tabScore"), panelEl: $("scoreWorkspace"), edition: "01 / PIANO" },
     { id: "four-part", tabEl: $("tabFourPart"), panelEl: $("fourPartWorkspace"), edition: "02 / SATB" },
     { id: "melody", tabEl: $("tabMelody"), panelEl: $("melodyWorkspace"), edition: "03 / HARMONIZE" },
+    { id: "dictation", tabEl: $("tabDictation"), panelEl: $("dictationWorkspace"), edition: "04 / DICTATION" },
   ];
 
   let activeTab = "score";
@@ -606,11 +608,24 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
     },
   });
 
+  const dictationStudio = initDictationStudio({
+    player,
+    toast,
+    onBeforePlay: () => {
+      onBeforeTheoryPlay();
+      if (fpController.state !== "stopped") fpController.stop();
+      if (melController.state !== "stopped") melController.stop();
+      updateFpTransportUI("stopped");
+      updateMelTransportUI("stopped");
+    },
+  });
+
   function stopTheoryPlayback() {
     fp.playToken += 1;
     mel.playToken += 1;
     if (fpController.state !== "stopped") fpController.stop();
     if (melController.state !== "stopped") melController.stop();
+    dictationStudio.stopPlayback();
     highlightActiveNotes($("fpGrandStaffSvg"), []);
     highlightWorksheetActiveNotes($("fpWorksheetSvg"), []);
     highlightActiveNotes($("melGrandStaffSvg"), []);
@@ -623,6 +638,7 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
 
   function prepareForFpPlay() {
     onBeforeTheoryPlay();
+    dictationStudio.stopPlayback();
     if (melController.state !== "stopped") melController.stop();
     updateMelTransportUI("stopped");
     highlightActiveNotes($("melGrandStaffSvg"), []);
@@ -631,6 +647,7 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
 
   function prepareForMelPlay() {
     onBeforeTheoryPlay();
+    dictationStudio.stopPlayback();
     if (fpController.state !== "stopped") fpController.stop();
     updateFpTransportUI("stopped");
     highlightActiveNotes($("fpGrandStaffSvg"), []);
@@ -692,24 +709,32 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
     if (exercisesLoading) return;
     exercisesLoading = true;
     try {
-      const res = await fetch("/api/theory/exercises", { headers: { Accept: "application/json" } });
+      const [res, dictRes] = await Promise.all([
+        fetch("/api/theory/exercises", { headers: { Accept: "application/json" } }),
+        fetch("/api/theory/dictation/exercises", { headers: { Accept: "application/json" } }).catch(() => null),
+      ]);
       if (!res.ok) throw new Error(`Could not load theory exercises (${res.status})`);
       const data = await res.json();
+      const dictData = dictRes && dictRes.ok ? await dictRes.json() : { melodic: [], harmonic: [] };
       exercises = {
         four_part: Array.isArray(data.four_part) && data.four_part.length ? data.four_part : FALLBACK_EXERCISES.four_part,
         melody: Array.isArray(data.melody) && data.melody.length ? data.melody : FALLBACK_EXERCISES.melody,
+        dictation: dictData && typeof dictData === "object" ? dictData : { melodic: [], harmonic: [] },
       };
       exercisesLoaded = true;
       setFpNotice("");
       setMelNotice("");
     } catch (err) {
-      exercises = structuredClone(FALLBACK_EXERCISES);
+      exercises = { ...structuredClone(FALLBACK_EXERCISES), dictation: { melodic: [], harmonic: [] } };
       setFpNotice("Loaded offline sandbox exercises. Start the AP Theory backend to grade progressions.", "error");
       setMelNotice("Loaded offline sandbox exercises. Start the AP Theory backend to grade harmonizations.", "error");
     } finally {
       exercisesLoading = false;
       populateFpExerciseSelect();
       populateMelExerciseSelect();
+      if (exercises.dictation) {
+        dictationStudio.setCatalog(exercises.dictation);
+      }
       if (!fp.exercise && exercises.four_part.length) {
         selectFpExercise(exercises.four_part[0].id);
       }

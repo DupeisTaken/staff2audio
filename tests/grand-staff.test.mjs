@@ -7,6 +7,8 @@ import {
   keySignatureAccidentals,
   computeGrandStaffLayout,
   renderGrandStaff,
+  computeSingleStaffLayout,
+  renderSingleStaff,
   highlightActiveNotes,
   highlightIssue,
 } from '../static/grand-staff.js';
@@ -372,4 +374,62 @@ test('renderGrandStaff wires click-to-select, click-to-place, active playback hi
 
   highlightIssue(svg, null);
   assert.equal(svg.classList.contains('gs-has-focused-issue'), false);
+});
+
+test('computeSingleStaffLayout and renderSingleStaff support treble/bass clefs, ghost overlays, and append clicks', () => {
+  const layout = computeSingleStaffLayout({
+    clef: 'bass',
+    keySignature: -1,
+    timeSignature: '4/4',
+    totalBeats: 8,
+    notes: [
+      { onset: 0, duration: 1, pitch: 'D3', given: true },
+      { onset: 1, duration: 1, pitch: 'F3', status: 'correct' },
+    ],
+    ghostNotes: [
+      { onset: 0, duration: 1, pitch: 'D3' },
+      { onset: 1, duration: 1, pitch: 'G3' },
+    ],
+  });
+  assert.equal(layout.clef, 'bass');
+  assert.equal(layout.totalMeasures, 2);
+  assert.equal(layout.studentNotes.length, 2);
+  assert.equal(layout.ghostNotes.length, 2);
+  assert.equal(layout.appendSlot.onset, 2);
+
+  const svg = makeFakeSvgDom();
+  let clicked = null;
+  let selected = null;
+  renderSingleStaff(svg, {
+    clef: 'treble',
+    keySignature: 0,
+    timeSignature: '4/4',
+    totalBeats: 8,
+    notes: [{ onset: 0, duration: 1, pitch: 'C5', given: true }],
+  }, {
+    onSelectNote: info => { selected = info; },
+    onStaffClick: info => { clicked = info; },
+  });
+
+  const appendArea = svg.querySelectorAll('.gs-hit-area').find(r => r.getAttribute('data-zone') === 'append');
+  assert.ok(appendArea);
+  const sLayout = svg.__grandStaffLayout;
+  const clientY = (sLayout.staff.topY / sLayout.height) * 280;
+  appendArea.dispatch('click', { clientX: 250, clientY });
+  assert.equal(clicked.isAppend, true);
+  assert.equal(clicked.spell, 'F5');
+
+  const noteNode = svg.querySelectorAll('.gs-note')[0];
+  noteNode.dispatch('click', { stopPropagation() {} });
+  assert.equal(selected.noteIndex, 0);
+  assert.equal(selected.given, true);
+
+  // Also verify ghostChords overlay on grand staff (harmonic dictation answer reveal)
+  const gsLayout = computeGrandStaffLayout({
+    mode: 'four-part',
+    chords: [{ onset: 0, duration: 2, roman: 'I', voices: { S: 'E5', B: 'C3' } }],
+    ghostChords: [{ voices: { S: 'G5', A: 'C5', T: 'E4', B: 'C3' } }],
+  });
+  const ghosts = gsLayout.notes.filter(n => n.ghost);
+  assert.equal(ghosts.length, 3); // S(G5 != E5), A(C5), T(E4); B(C3) already matches student
 });
