@@ -6,21 +6,24 @@ Download the archive matching your operating system and processor:
   macOS 15+ Intel:        staff2audio-macos-x64.tar.gz
   macOS 15+ Apple Silicon: staff2audio-macos-arm64.tar.gz
 
-Extract the archive. On Windows, double-click staff2audio.exe. On macOS/Linux,
-open a terminal in the extracted folder and run ./staff2audio. The default browser
-opens when the local service is ready. A current Chrome, Edge, Firefox or
-Safari browser is required. There is no Python, Node, pip, OpenCV, PDF tool,
-account, API key, model download or asset installation to configure.
+Extract the archive. On Windows, double-click staff2audio.exe to open the
+desktop window (no browser or terminal window is spawned). On macOS/Linux,
+run ./staff2audio to open the native desktop window. There is no Python, Node,
+pip, OpenCV, PDF tool, account, API key, model download or asset installation
+to configure. Windows 10/11 uses built-in Edge WebView2; macOS uses built-in
+WKWebView; Linux requires system GTK3/WebKitGTK (or QtWebEngine) bindings for
+the embedded window, or use --browser to open in your default browser.
 
-Keep the console/terminal open during use. Press Ctrl+C there to stop staff2audio;
-closing the browser tab alone does not stop the service. The first launch
+Closing the staff2audio window stops the local service cleanly. The first launch
 may take a few seconds while the single executable extracts its runtime to
 the operating system temporary directory. Keep that directory writable and,
 on Linux, executable (a noexec /tmp requires an appropriate TMPDIR).
 
 The service listens only on 127.0.0.1. If port 8765 is in use, it chooses a
 free port automatically. Advanced options:
-  staff2audio --no-browser           Print the address without opening a browser
+  staff2audio --browser              Open in the default browser instead of the GUI window
+  staff2audio --headless             Print the local URL without opening a window or browser
+  staff2audio --no-browser           Alias for --headless
   staff2audio --port 0               Always select a free port
   staff2audio --port 8766            Require a particular local port
 Use ./staff2audio on macOS/Linux and .\staff2audio.exe in Windows PowerShell.

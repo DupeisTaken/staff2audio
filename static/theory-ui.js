@@ -19,6 +19,7 @@ import {
 } from "./theory-audio.js";
 import { eventName, pitchName } from "./note-names.js";
 import { initDictationStudio } from "./dictation-ui.js";
+import { saveBlob } from "./download.js";
 
 const LETTERS = "CDEFGAB";
 const NATURALS = [0, 2, 4, 5, 7, 9, 11];
@@ -399,12 +400,7 @@ function melodyDataForAudio(melody, harmonization, satbPreview) {
 }
 
 function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return saveBlob(blob, filename);
 }
 
 function createEl(tag, attrs = {}, text = null) {
@@ -1810,12 +1806,15 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
     refreshFpPlaybackIfPlaying();
   });
 
-  $("fpMidiButton")?.addEventListener("click", () => {
+  $("fpMidiButton")?.addEventListener("click", async () => {
     try {
       const events = buildSatbEvents(chordsForAudio(fp.chords), fpController.voiceOptions);
       if (!events.length) return toast("No active notes to export.");
-      downloadBlob(fpController.exportMidi(events), `staff2audio-satb-${fp.exercise?.id || "chorale"}.mid`);
-      toast("SATB MIDI downloaded.");
+      const result = await downloadBlob(
+        fpController.exportMidi(events),
+        `staff2audio-satb-${fp.exercise?.id || "chorale"}.mid`,
+      );
+      if (result.saved) toast("SATB MIDI downloaded.");
     } catch (err) {
       toast(err.message);
     }
@@ -1833,8 +1832,11 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
       const events = buildSatbEvents(chordsForAudio(fp.chords), fpController.voiceOptions);
       if (!events.length) throw new Error("No active notes to export.");
       const blob = await fpController.exportWav(events);
-      downloadBlob(blob, `staff2audio-satb-${fp.exercise?.id || "chorale"}.wav`);
-      toast("SATB piano audio downloaded.");
+      const result = await downloadBlob(
+        blob,
+        `staff2audio-satb-${fp.exercise?.id || "chorale"}.wav`,
+      );
+      if (result.saved) toast("SATB piano audio downloaded.");
     } catch (err) {
       toast(err.message);
     } finally {
@@ -3018,8 +3020,11 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
       }
       const events = buildCurrentMelEvents(mel.playMode);
       if (!events.length) return toast("No notes to export.");
-      downloadBlob(melController.exportMidi(events), `staff2audio-harmonize-${mel.exercise?.id || "melody"}.mid`);
-      toast("Harmonization MIDI downloaded.");
+      const result = await downloadBlob(
+        melController.exportMidi(events),
+        `staff2audio-harmonize-${mel.exercise?.id || "melody"}.mid`,
+      );
+      if (result.saved) toast("Harmonization MIDI downloaded.");
     } catch (err) {
       toast(err.message);
     }
@@ -3042,8 +3047,11 @@ export function initTheoryStudio({ player, toast = () => {}, onBeforeTheoryPlay 
       const events = buildCurrentMelEvents(mel.playMode);
       if (!events.length) throw new Error("No notes to export.");
       const blob = await melController.exportWav(events);
-      downloadBlob(blob, `staff2audio-harmonize-${mel.exercise?.id || "melody"}.wav`);
-      toast("Harmonization piano audio downloaded.");
+      const result = await downloadBlob(
+        blob,
+        `staff2audio-harmonize-${mel.exercise?.id || "melody"}.wav`,
+      );
+      if (result.saved) toast("Harmonization piano audio downloaded.");
     } catch (err) {
       toast(err.message);
     } finally {
